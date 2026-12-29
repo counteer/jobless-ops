@@ -1,6 +1,8 @@
 package com.joblessops.joblessops.jobapplication.application;
 
 import com.joblessops.joblessops.jobapplication.api.ApplicationStatusChange;
+import com.joblessops.joblessops.jobapplication.api.dto.CreateApplicationStatusEventRequest;
+import com.joblessops.joblessops.jobapplication.api.dto.CreateJobApplicationRequest;
 import com.joblessops.joblessops.jobapplication.domain.*;
 import com.joblessops.joblessops.jobapplication.exception.JobApplicationNotFoundException;
 import com.joblessops.joblessops.jobapplication.exception.UnknownApplicationStatusException;
@@ -22,8 +24,47 @@ class JobApplicationServiceTest {
     @Mock JobPostingRepository postingRepository;
     @Mock JobApplicationRepository repository;
     @Mock ApplicationStatusRepository statusRepository;
-    @Mock ApplicationStatusHistoryRepository historyRepository;
+    @Mock ApplicationStatusEventRepository eventRepository;
     @InjectMocks JobApplicationService service;
+
+    @Test
+    void createsInitialAppliedEventWithoutInventingADate() {
+        var posting = new JobPosting();
+        posting.setId(UUID.randomUUID());
+        when(postingRepository.findById(posting.getId())).thenReturn(Optional.of(posting));
+        var applied = new ApplicationStatus();
+        applied.setCode("APPLIED");
+        when(statusRepository.findByCode("APPLIED")).thenReturn(Optional.of(applied));
+        when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+        service.create(new CreateJobApplicationRequest(posting.getId(), null, null));
+        verify(eventRepository).save(argThat(event -> event.getStatus() == applied
+                && event.getChangedAt() == null && event.getJobApplication().getJobPosting() == posting));
+    }
+
+    @Test
+    void appendsAndReturnsRepeatedEventsWithTheirOwnNotes() {
+        var id = UUID.randomUUID();
+        var application = new JobApplication();
+        var applied = new ApplicationStatus();
+        applied.setCode("APPLIED");
+        when(repository.findById(id)).thenReturn(Optional.of(application));
+        when(statusRepository.findByCode("APPLIED")).thenReturn(Optional.of(applied));
+        var stored = new java.util.ArrayList<ApplicationStatusEvent>();
+        when(eventRepository.save(any())).thenAnswer(call -> {
+            ApplicationStatusEvent event = call.getArgument(0);
+            event.setId(UUID.randomUUID());
+            stored.add(event);
+            return event;
+        });
+        var first = service.appendEvent(id, new CreateApplicationStatusEventRequest("APPLIED", null, "first"));
+        var second = service.appendEvent(id, new CreateApplicationStatusEventRequest("APPLIED", null, "second"));
+        when(eventRepository.findByJobApplicationIdOrderByChangedAtAscIdAsc(id)).thenReturn(stored);
+        assertEquals(List.of(first, second), service.events(id));
+        assertNotEquals(first.id(), second.id());
+        assertEquals("first", first.notes());
+        assertEquals("second", second.notes());
+        assertNull(second.changedAt());
+    }
 
     @Test
     void preservesApplicationFieldsAndDatedStatusChanges() {
@@ -42,8 +83,8 @@ class JobApplicationServiceTest {
         assertSame(posting, saved.getJobPosting());
         assertEquals("Notes", saved.getNotes());
         assertEquals(date, saved.getAppliedAt());
-        var captor = ArgumentCaptor.forClass(ApplicationStatusHistory.class);
-        verify(historyRepository, times(2)).save(captor.capture());
+        var captor = ArgumentCaptor.forClass(ApplicationStatusEvent.class);
+        verify(eventRepository, times(2)).save(captor.capture());
         var entries = captor.getAllValues();
         assertSame(saved, entries.get(0).getJobApplication());
         assertSame(saved, entries.get(1).getJobApplication());
@@ -62,14 +103,14 @@ class JobApplicationServiceTest {
                 List.of(new ApplicationStatusChange("APPLIED", date.atStartOfDay()),
                         new ApplicationStatusChange("UNKNOWN", date.atTime(12, 0)))));
         assertEquals("Unknown application status: UNKNOWN", error.getMessage());
-        verifyNoInteractions(repository, historyRepository);
+        verifyNoInteractions(repository, eventRepository);
     }
 
     @Test
     void importsLegacyApplicationWithoutHistory() {
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         assertNotNull(service.save(new JobPosting(), null, LocalDate.of(2026, 11, 17), List.of()));
-        verifyNoInteractions(statusRepository, historyRepository);
+        verifyNoInteractions(statusRepository, eventRepository);
     }
 
     @Test
@@ -77,8 +118,8 @@ class JobApplicationServiceTest {
         var id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.empty());
         assertThrows(JobApplicationNotFoundException.class,
-                () -> service.changeStatus(id, new ApplicationStatusChange("APPLIED", LocalDate.of(2026, 11, 17).atStartOfDay())));
-        verifyNoInteractions(statusRepository, historyRepository);
+                () -> service.appendEvent(id, new CreateApplicationStatusEventRequest("APPLIED", LocalDate.of(2026, 11, 17).atStartOfDay(), null)));
+        verifyNoInteractions(statusRepository, eventRepository);
     }
 
     @Test
@@ -93,12 +134,18 @@ class JobApplicationServiceTest {
         applied.setCode("APPLIED");
         var offer = new ApplicationStatus();
         offer.setCode("OFFER");
-        var first = new ApplicationStatusHistory();
+        var first = new ApplicationStatusEvent();
         first.setStatus(applied);
-        var latest = new ApplicationStatusHistory();
+        first.setChangedAt(LocalDate.of(2026, 11, 17).atStartOfDay());
+        var latest = new ApplicationStatusEvent();
         latest.setStatus(offer);
+        latest.setChangedAt(first.getChangedAt().plusDays(1));
         when(repository.findById(id)).thenReturn(Optional.of(application));
-        when(historyRepository.findByJobApplicationIdOrderByChangedAtAsc(id)).thenReturn(List.of(first, latest));
+        when(eventRepository.findByJobApplicationIdOrderByChangedAtAscIdAsc(id)).thenReturn(List.of(first, latest));
         assertEquals("OFFER", service.get(id).statusCode());
+        latest.setChangedAt(first.getChangedAt());
+        assertNull(service.get(id).statusCode());
+        latest.setChangedAt(null);
+        assertNull(service.get(id).statusCode());
     }
 }

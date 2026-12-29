@@ -1,7 +1,8 @@
 package com.joblessops.joblessops.jobapplication.api;
 
-import com.joblessops.joblessops.jobapplication.api.dto.ApplicationStatusHistoryResponse;
+import com.joblessops.joblessops.jobapplication.api.dto.ApplicationStatusEventResponse;
 import com.joblessops.joblessops.jobapplication.api.dto.CreateJobApplicationRequest;
+import com.joblessops.joblessops.jobapplication.api.dto.CreateApplicationStatusEventRequest;
 import com.joblessops.joblessops.jobapplication.api.dto.JobApplicationResponse;
 import com.joblessops.joblessops.jobapplication.application.JobApplicationService;
 import jakarta.validation.Valid;
@@ -32,13 +33,13 @@ public class JobApplicationController {
     @GetMapping("/job-postings/{id}/job-applications")
     public List<JobApplicationResponse> listForPosting(@PathVariable UUID id) { return service.findByPosting(id); }
 
-    @GetMapping("/job-applications/{id}/status-history")
-    public List<ApplicationStatusHistoryResponse> history(@PathVariable UUID id) { return service.history(id); }
+    @GetMapping("/job-applications/{id}/status-events")
+    public List<ApplicationStatusEventResponse> events(@PathVariable UUID id) { return service.events(id); }
 
-    @PostMapping("/job-applications/{id}/status-history")
+    @PostMapping("/job-applications/{id}/status-events")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApplicationStatusHistoryResponse changeStatus(@PathVariable UUID id,
-                                                        @Valid @RequestBody ApplicationStatusChange change) {
-        return service.changeStatus(id, change);
+    public ApplicationStatusEventResponse appendEvent(@PathVariable UUID id,
+            @Valid @RequestBody CreateApplicationStatusEventRequest request) {
+        return service.appendEvent(id, request);
     }
 }

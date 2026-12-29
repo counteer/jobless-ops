@@ -3,6 +3,7 @@ package com.joblessops.joblessops.importing.application;
 import com.joblessops.joblessops.company.api.CompanyPersist;
 import com.joblessops.joblessops.company.api.CompanyLookup;
 import java.util.Optional;
+import tools.jackson.databind.json.JsonMapper;
 import com.joblessops.joblessops.company.api.dto.CompanyResponse;
 import com.joblessops.joblessops.company.api.dto.CreateCompanyRequest;
 import com.joblessops.joblessops.importing.api.ImportCompanyRequest;
@@ -167,7 +168,23 @@ public class ImportServiceTest {
     }
 
     @Test
-    void importsStatusCodeAtStartOfApplicationDate() {
+    void readsLegacyStatusHistoryWithUndatedEventsAndNotes() {
+        var application = JsonMapper.builder().build().readValue("""
+                {"appliedAt":null,"notes":"Application","statusHistory":[
+                    {"statusCode":"APPLIED","changedAt":null},
+                    {"statusCode":"REJECTED","changedAt":null,"notes":"Reply received"}]}
+                """, ImportJobApplicationRequest.class);
+        var posting = new JobPosting();
+        when(companyPersist.save(any())).thenReturn(new CompanyResponse(UUID.randomUUID(), "Name", null));
+        when(jobPostingPersist.save(any())).thenReturn(posting);
+        underTest.importCompanies(applicationRequest(application));
+        verify(jobApplicationPersist).save(posting, "Application", null, List.of(
+                new ApplicationStatusChange("APPLIED", null),
+                new ApplicationStatusChange("REJECTED", null, "Reply received")));
+    }
+
+    @Test
+    void importsStatusCodeWithoutInventingAnEventDate() {
         var date = LocalDate.of(2026, 11, 17);
         var application = new ImportJobApplicationRequest(null, date, "APPLIED", null);
         var posting = new JobPosting();
@@ -175,7 +192,7 @@ public class ImportServiceTest {
         when(jobPostingPersist.save(any())).thenReturn(posting);
         underTest.importCompanies(applicationRequest(application));
         verify(jobApplicationPersist).save(posting, null, date, List.of(
-                new ApplicationStatusChange("APPLIED", date.atStartOfDay())));
+                new ApplicationStatusChange("APPLIED", null)));
     }
 
     @Test

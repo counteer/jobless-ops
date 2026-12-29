@@ -3,7 +3,7 @@ CREATE TABLE application_status_history
     id                 UUID PRIMARY KEY,
     job_application_id UUID         NOT NULL,
     status_code        VARCHAR(255) NOT NULL,
-    changed_at         TIMESTAMP    NOT NULL,
+    changed_at         TIMESTAMP    ,
 
     CONSTRAINT fk_job_application_application_history_status
         FOREIGN KEY (job_application_id)

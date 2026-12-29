@@ -35,8 +35,11 @@
                 </h2> <button type="button" (click)="jobPostingDialog.close()">✕</button>
             </div>
 
-            @if (selectedCompanyId(); as companyId) {
-            <app-job-posting-create (jobPostingCreated)="onJobPostingCreated($event); jobPostingDialog.close()" />
+          @if (selectedCompanyId(); as companyId) {
+            <app-job-posting-create
+                [companyId]="companyId"
+                (jobPostingCreated)="onJobPostingCreated($event); jobPostingDialog.close()"
+            />
             }
         </dialog>
 

@@ -5,6 +5,7 @@ import { CompanyCreate } from '../company-create/company-create';
 import { JobPostingList } from '../job-posting-list/job-posting-list';
 import { catchError, finalize, of } from 'rxjs';
 import { JobPostingCreate } from '../job-posting-create/job-posting-create';
+import { JobPosting } from '../job-posting';
 
 @Component({
   imports: [JobPostingList, CompanyCreate, JobPostingCreate],
@@ -23,6 +24,11 @@ export class CompanyList implements OnInit {
   jobPostingDialog: any;
 
   jobPostingForm = viewChild(JobPostingCreate);
+
+
+  onJobPostingDialogClosed(): void {
+    this.jobPostingForm()?.resetForm();
+  }
 
  jobPostingList = viewChild(JobPostingList);
 

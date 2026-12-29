@@ -2,16 +2,17 @@ package com.joblessops.joblessops.jobapplication.application;
 
 import com.joblessops.joblessops.jobapplication.api.ApplicationStatusChange;
 import com.joblessops.joblessops.jobapplication.api.JobApplicationPersist;
-import com.joblessops.joblessops.jobapplication.api.dto.ApplicationStatusHistoryResponse;
+import com.joblessops.joblessops.jobapplication.api.dto.ApplicationStatusEventResponse;
 import com.joblessops.joblessops.jobapplication.api.dto.CreateJobApplicationRequest;
+import com.joblessops.joblessops.jobapplication.api.dto.CreateApplicationStatusEventRequest;
 import com.joblessops.joblessops.jobapplication.api.dto.JobApplicationResponse;
-import com.joblessops.joblessops.jobapplication.domain.ApplicationStatusHistory;
+import com.joblessops.joblessops.jobapplication.domain.ApplicationStatusEvent;
 import com.joblessops.joblessops.jobapplication.domain.JobApplication;
 import com.joblessops.joblessops.jobapplication.domain.JobPosting;
 import com.joblessops.joblessops.jobapplication.exception.JobApplicationNotFoundException;
 import com.joblessops.joblessops.jobapplication.exception.JobPostingNotFoundException;
 import com.joblessops.joblessops.jobapplication.exception.UnknownApplicationStatusException;
-import com.joblessops.joblessops.jobapplication.persistence.ApplicationStatusHistoryRepository;
+import com.joblessops.joblessops.jobapplication.persistence.ApplicationStatusEventRepository;
 import com.joblessops.joblessops.jobapplication.persistence.ApplicationStatusRepository;
 import com.joblessops.joblessops.jobapplication.persistence.JobApplicationRepository;
 import com.joblessops.joblessops.jobapplication.persistence.JobPostingRepository;
@@ -26,42 +27,43 @@ public class JobApplicationService implements JobApplicationPersist {
     private final JobApplicationRepository repository;
 
     private final ApplicationStatusRepository statusRepository;
-    private final ApplicationStatusHistoryRepository historyRepository;
+    private final ApplicationStatusEventRepository eventRepository;
 
     private final JobPostingRepository postingRepository;
 
     public JobApplicationService(JobApplicationRepository repository,
                                  ApplicationStatusRepository statusRepository,
-                                 ApplicationStatusHistoryRepository historyRepository,
+                                 ApplicationStatusEventRepository eventRepository,
                                  JobPostingRepository postingRepository) {
         this.repository = repository;
         this.postingRepository = postingRepository;
         this.statusRepository = statusRepository;
-        this.historyRepository = historyRepository;
+        this.eventRepository = eventRepository;
     }
 
     @Override
     @Transactional
     public JobApplication save(JobPosting jobPosting, String notes, LocalDate appliedAt,
-                               List<ApplicationStatusChange> statusHistory) {
+                               List<ApplicationStatusChange> statusEvents) {
         JobApplication application = new JobApplication();
         application.setJobPosting(jobPosting);
         application.setNotes(notes);
         application.setAppliedAt(appliedAt);
-        // Resolve all codes before writing any application or history records.
-        var history = statusHistory.stream().map(change -> {
+        // Resolve all codes before writing any application or event records.
+        var events = statusEvents.stream().map(change -> {
             var status = statusRepository.findByCode(change.statusCode()).orElseThrow(() ->
                     new UnknownApplicationStatusException(
                             "Unknown application status: " + change.statusCode()));
-            var entry = new ApplicationStatusHistory();
+            var entry = new ApplicationStatusEvent();
             entry.setStatus(status);
             entry.setChangedAt(change.changedAt());
+            entry.setNotes(change.notes());
             return entry;
         }).toList();
         var saved = repository.save(application);
-        for (var entry : history) {
+        for (var entry : events) {
             entry.setJobApplication(saved);
-            historyRepository.save(entry);
+            eventRepository.save(entry);
         }
         return saved;
     }
@@ -69,7 +71,8 @@ public class JobApplicationService implements JobApplicationPersist {
     @Transactional
     public JobApplicationResponse create(CreateJobApplicationRequest request) {
         var application = save(findPosting(request.jobPostingId()), request.notes(), request.appliedAt(),
-                List.of(new ApplicationStatusChange("APPLIED", request.appliedAt().atStartOfDay())));
+                List.of(new ApplicationStatusChange("APPLIED",
+                        request.appliedAt() == null ? null : request.appliedAt().atStartOfDay())));
         return response(application);
     }
 
@@ -88,22 +91,23 @@ public class JobApplicationService implements JobApplicationPersist {
     }
 
     @Transactional(readOnly = true)
-    public List<ApplicationStatusHistoryResponse> history(UUID id) {
+    public List<ApplicationStatusEventResponse> events(UUID id) {
         findApplication(id);
-        return historyRepository.findByJobApplicationIdOrderByChangedAtAsc(id).stream()
-                .map(ApplicationStatusHistoryResponse::from).toList();
+        return eventRepository.findByJobApplicationIdOrderByChangedAtAscIdAsc(id).stream()
+                .map(ApplicationStatusEventResponse::from).toList();
     }
 
     @Transactional
-    public ApplicationStatusHistoryResponse changeStatus(UUID id, ApplicationStatusChange change) {
+    public ApplicationStatusEventResponse appendEvent(UUID id, CreateApplicationStatusEventRequest request) {
         var application = findApplication(id);
-        var status = statusRepository.findByCode(change.statusCode()).orElseThrow(() ->
-                new UnknownApplicationStatusException("Unknown application status: " + change.statusCode()));
-        var entry = new ApplicationStatusHistory();
+        var status = statusRepository.findByCode(request.statusCode()).orElseThrow(() ->
+                new UnknownApplicationStatusException("Unknown application status: " + request.statusCode()));
+        var entry = new ApplicationStatusEvent();
         entry.setJobApplication(application);
         entry.setStatus(status);
-        entry.setChangedAt(change.changedAt());
-        return ApplicationStatusHistoryResponse.from(historyRepository.save(entry));
+        entry.setChangedAt(request.changedAt());
+        entry.setNotes(request.notes());
+        return ApplicationStatusEventResponse.from(eventRepository.save(entry));
     }
 
     private JobApplication findApplication(UUID id) {
@@ -117,9 +121,19 @@ public class JobApplicationService implements JobApplicationPersist {
     }
 
     private JobApplicationResponse response(JobApplication application) {
-        var history = historyRepository.findByJobApplicationIdOrderByChangedAtAsc(application.getId());
-        String statusCode = history.isEmpty() ? null : history.getLast().getStatus().getCode();
+        var events = eventRepository.findByJobApplicationIdOrderByChangedAtAscIdAsc(application.getId());
+        String statusCode = currentStatus(events);
         return new JobApplicationResponse(application.getId(), application.getJobPosting().getId(),
                 application.getNotes(), application.getAppliedAt(), statusCode);
+    }
+
+    private String currentStatus(List<ApplicationStatusEvent> events) {
+        if (events.isEmpty() || events.stream().anyMatch(event -> event.getChangedAt() == null)) {
+            return null;
+        }
+        var latest = events.getLast().getChangedAt();
+        var codes = events.stream().filter(event -> latest.equals(event.getChangedAt()))
+                .map(event -> event.getStatus().getCode()).distinct().toList();
+        return codes.size() == 1 ? codes.getFirst() : null;
     }
 }

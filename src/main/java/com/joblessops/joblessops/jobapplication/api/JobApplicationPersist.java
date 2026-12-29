@@ -7,5 +7,5 @@ import java.util.List;
 
 public interface JobApplicationPersist {
     JobApplication save(JobPosting jobPosting, String notes, LocalDate appliedAt,
-                        List<ApplicationStatusChange> statusHistory);
+                        List<ApplicationStatusChange> statusEvents);
 }

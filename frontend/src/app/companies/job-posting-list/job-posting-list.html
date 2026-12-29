@@ -8,7 +8,24 @@
   <ul class="job-postings">
     @for (jobPosting of jobPostings(); track jobPosting.id) {
       <li class="job-card">
+        <div class="job-card-header">
         <h3>{{ jobPosting.title }}</h3>
+
+        <div class="job-card-actions">
+          <button type="button" title="Create application" aria-label="Create application">
+            +
+          </button>
+
+       <button
+          type="button"
+          title="View applications"
+          aria-label="View applications"
+          (click)="openApplications(jobPosting)"
+        >
+          🔍
+        </button>
+        </div>
+      </div>
         @if (jobPosting.description) {
           <p>{{ jobPosting.description }}</p>
         }
@@ -28,4 +45,22 @@
     }
   </ul>
      
+}
+
+@if (selectedJobPosting(); as posting) {
+  <dialog open class="applications-dialog">
+    <div class="dialog-header">
+      <h2>Applications – {{ posting.title }}</h2>
+
+      <button
+        type="button"
+        (click)="closeApplications()"
+        aria-label="Close applications"
+      >
+        ✕
+      </button>
+    </div>
+
+    <app-job-application-list [jobPostingId]="posting.id" />
+  </dialog>
 }

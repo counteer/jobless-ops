@@ -3,9 +3,10 @@ import { JobpostingApi } from '../jobposting-api';
 import { JobPosting } from '../job-posting';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, finalize, of, switchMap } from 'rxjs';
+import { JobApplicationList } from '../../applications/job-application-list/job-application-list';
 
 @Component({
-  imports: [],
+  imports: [JobApplicationList],
   selector: 'app-job-posting-list',
   styleUrl: './job-posting-list.css',
   templateUrl: './job-posting-list.html',
@@ -44,7 +45,8 @@ export class JobPostingList {
       });
 
   }
-
+  
+  selectedJobPosting = signal<JobPosting | null>(null);
 
   companyId = input.required<string>();
 
@@ -57,6 +59,14 @@ export class JobPostingList {
 
   onJobPostingCreated(jobposting: JobPosting) {
     this.jobPostings.update(jobPostingsOld => [...jobPostingsOld, jobposting])
+  }
+
+  openApplications(jobPosting: JobPosting): void {
+    this.selectedJobPosting.set(jobPosting);
+  }
+
+  closeApplications(): void {
+    this.selectedJobPosting.set(null);
   }
 
 }

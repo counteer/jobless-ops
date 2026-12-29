@@ -1,0 +1,22 @@
+.application-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.application-summary::-webkit-details-marker {
+  display: none;
+}
+
+.details-icon {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.application-notes {
+  margin: 8px 0 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}

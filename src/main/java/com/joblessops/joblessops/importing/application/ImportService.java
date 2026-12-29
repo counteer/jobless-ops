@@ -45,16 +45,16 @@ public class ImportService {
             for (ImportJobPostingRequest jobPostingRequest : importJobPostingRequests) {
                 JobPosting posting = jobPostingPersist.save(convert(savedCompany.id(), jobPostingRequest));
                 for (var application : jobPostingRequest.jobApplications()) {
-                    var history = application.statusHistory();
+                    var events = application.statusHistory();
                     if (application.statusCode() != null) {
-                        if (!history.isEmpty()) {
+                        if (!events.isEmpty()) {
                             throw new InvalidImportException(
                                     "Provide either statusCode or statusHistory, not both");
                         }
-                        history = List.of(new ApplicationStatusChange(
-                                application.statusCode(), application.appliedAt().atStartOfDay()));
+                        events = List.of(new ApplicationStatusChange(
+                                application.statusCode(), null));
                     }
-                    jobApplicationPersist.save(posting, application.notes(), application.appliedAt(), history);
+                    jobApplicationPersist.save(posting, application.notes(), application.appliedAt(), events);
                 }
             }
         }

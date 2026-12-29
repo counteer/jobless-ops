@@ -28,17 +28,18 @@ Import companies, job postings, and job applications with `POST /api/imports`:
 }
 ```
 
-Each application belongs to its containing job posting. `appliedAt` is required
+Each application belongs to its containing job posting. `appliedAt` is nullable
 and uses `YYYY-MM-DD`; `notes` is optional. The `jobApplications` list may be
 omitted, null, or empty, so existing company/posting import files still work.
 
-The entire import runs in one transaction. Each request creates new records;
-repeating an import does not deduplicate existing data.
+The entire import runs in one transaction. Companies are matched by exact name (case-sensitive). An existing company is reused
+without changing its name or website; otherwise a company is created. Job postings
+and applications are always created, so repeating an import can duplicate them.
 
-Provide `statusHistory` to preserve dated changes. The current status is the entry
-with the latest `changedAt`. Timestamps use local ISO date-time format.
+Provide `statusHistory` to preserve events. Each accepts optional `notes` and a
+nullable `changedAt` in local ISO date-time format.
 Alternatively, provide `"statusCode": "APPLIED"` without `statusHistory` to create
-one status entry at midnight on `appliedAt`. Both fields may be omitted for legacy
+one undated status event. Both fields may be omitted for legacy
 imports; supplying both is rejected. Unknown codes reject the entire import.
 Existing inactive statuses can be imported to preserve historical records.
 

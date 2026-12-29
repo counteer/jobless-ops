@@ -1,0 +1,25 @@
+@if (loading()) {
+  <p>Loading applications...</p>
+} @else if (errorMessage()) {
+  <p>{{ errorMessage() }}</p>
+} @else {
+  <ul>
+    @for (application of applications(); track application.id) {
+    <li class="application-item">
+    <details>
+        <summary class="application-summary">
+        <span>{{ application.appliedAt ?? 'No date' }}</span>
+        <strong>{{ application.statusCode }}</strong>
+        <span class="details-icon" aria-hidden="true">ⓘ</span>
+        </summary>
+
+        @if (application.notes) {
+        <p class="application-notes">{{ application.notes }}</p>
+        }
+    </details>
+    </li>
+    } @empty {
+      <li>No applications found.</li>
+    }
+  </ul>
+}
